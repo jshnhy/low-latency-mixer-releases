@@ -1,0 +1,32 @@
+# upload 브랜치에 올라온 설치 파일을 릴리스로 바꾸고 브랜치를 지운다.
+name: release
+on:
+  push:
+    branches: [upload]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # latest.toml에서 버전과 파일 이름을 읽고, 파일이 설명과 같은지 확인한다.
+          python3 - <<'EOF' > release.env
+          import hashlib, re, tomllib
+          about = tomllib.load(open("latest.toml", "rb"))
+          version, name = about["version"], about["file"]
+          assert re.fullmatch(r"\d+\.\d+\.\d+", version), version
+          assert re.fullmatch(r"[\w.-]+\.exe", name), name
+          assert hashlib.sha256(open(name, "rb").read()).hexdigest() == about["sha256"], "파일이 다릅니다."
+          open("notes.md", "w").write(about["notes"])
+          print(f"version={version}\nfile={name}")
+          EOF
+          . ./release.env
+          gh release create "v$version" --target main --title "Low Latency Mixer $version" --notes-file notes.md "$file" latest.toml
+          git push origin --delete upload
